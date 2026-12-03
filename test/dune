@@ -30,3 +30,8 @@
  (libraries nx nx.io lvm_eval)
  (deps
   (source_tree fixtures)))
+
+(test
+ (name test_spike_stats)
+ (modules test_spike_stats)
+ (libraries nx lvm_eval))

@@ -1,6 +1,9 @@
 # Local phase responses: model output, never tracked.
 /_phase_responses/
 
+# Local planning notes: not part of the library release.
+/docs/neural-like-metrics.md
+
 # Build outputs
 _build/
 _opam/

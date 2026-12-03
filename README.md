@@ -3,15 +3,17 @@
 Evaluation metrics for latent variable models (LVMs) of neural population
 activity, computed from model outputs and ground-truth targets.
 
-`lvm-eval` is a pure OCaml library. It receives tensors and returns scalar
-metric values. Tensors use `[trial; time; neuron]` throughout; rates are
-expected spike counts per bin (Poisson means), not Hz. The public API takes
-host tensors (`Nx.host Nx.float64_t` and `Nx.host Nx.bool_t`); callers move
-values to the host before calling. The first release targets the NLB'21 metric
-set: co-smoothing bits/spike, forward-prediction
-bits/spike, PSTH R², the DMFC_RSG speed–`tp` correlation (the `nlb_tools`
-per-condition variant and a documented global variant), and velocity-decoding
-R². All headline outputs are scalars.
+`lvm-eval` is a pure OCaml library. It receives tensors and returns metric
+values: scalars for the NLB metrics, and per-condition tables plus scalar
+population summaries for the spike-statistics diagnostics. Tensors use
+`[trial; time; neuron]` throughout; rates are expected spike counts per bin
+(Poisson means), not Hz. The public API takes host tensors
+(`Nx.host Nx.float64_t` and `Nx.host Nx.bool_t`); callers move values to the
+host before calling. The first release targets the NLB'21 metric set:
+co-smoothing bits/spike, forward-prediction bits/spike, PSTH R², the DMFC_RSG
+speed–`tp` correlation (the `nlb_tools` per-condition variant and a documented
+global variant), and velocity-decoding R². All NLB headline outputs are
+scalars; the spike-statistics module is a separate diagnostic family.
 
 ## What it never contains
 
@@ -74,6 +76,12 @@ first release reproduces the `nlb_tools` NLB metrics for valid inputs.
 The DMFC_RSG global variant is a documented paper reading, not an
 `nlb_tools` reproduction. Deliberate deviations are limited to degenerate
 inputs and are listed in `plan.md` §9.
+
+`Lvm_eval.Spike_stats` provides windowed per-condition/per-neuron Fano tables,
+the population variance-vs-mean regression, baseline/response quenching summaries
+and a population Fano distance. Mean-matching, the rate/emission decomposition,
+short-lag autocorrelation and population rate spread are not part of this
+release.
 
 ## License
 
