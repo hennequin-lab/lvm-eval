@@ -340,6 +340,87 @@ let test_noncontiguous_conditions () =
   check_array_close "noncontiguous mean" [| 3.; 14. /. 3. |] (Nx.to_array table.mean);
   check_array_close "noncontiguous var" [| 18.; 28. /. 3. |] (Nx.to_array table.var)
 
+let test_mean_matched () =
+  let model =
+    let open S in
+    { fano = tensor [| 2; 1; 1 |] [| 2.; 2. |]
+    ; mean = tensor [| 2; 1; 1 |] [| 1.; 2. |]
+    ; var = tensor [| 2; 1; 1 |] [| 2.; 4. |]
+    ; n_trials = [| 4; 4 |]
+    ; window_starts = [| 0 |]
+    ; ddof = 1
+    }
+  in
+  let data =
+    let open S in
+    { fano = tensor [| 4; 1; 1 |] [| 2.; 2.; 2.; 2. |]
+    ; mean = tensor [| 4; 1; 1 |] [| 1.; 2.; 3.; 4. |]
+    ; var = tensor [| 4; 1; 1 |] [| 2.; 4.; 6.; 8. |]
+    ; n_trials = [| 4; 4; 4; 4 |]
+    ; window_starts = [| 0 |]
+    ; ddof = 1
+    }
+  in
+  let model_matched = S.mean_matched_fano ~repeats:5 ~seed:7 ~bins:4 model in
+  check_array_close "mean matched single ff" [| 2. |] model_matched.ff;
+  check_array_close "mean matched single retained" [| 1. |] model_matched.retained;
+  check_int_array "mean matched single matched" [| 2 |] model_matched.matched;
+  check_int_array "mean matched single active" [| 2 |] model_matched.active;
+  let model_matched, data_matched =
+    S.mean_matched_fano_pair ~repeats:5 ~seed:7 ~bins:4 ~model ~data ()
+  in
+  check_array_close "matched pair model ff" [| 2. |] model_matched.ff;
+  check_array_close "matched pair data ff" [| 2. |] data_matched.ff;
+  check_array_close "matched pair model retained" [| 1. |] model_matched.retained;
+  check_array_close "matched pair data retained" [| 0.5 |] data_matched.retained;
+  check_int_array "matched pair model matched" [| 2 |] model_matched.matched;
+  check_int_array "matched pair data matched" [| 2 |] data_matched.matched;
+  check_int_array "matched pair model active" [| 2 |] model_matched.active;
+  check_int_array "matched pair data active" [| 4 |] data_matched.active;
+  let again = S.mean_matched_fano_pair ~repeats:5 ~seed:7 ~bins:4 ~model ~data () in
+  check_array_close "matched seed model" model_matched.ff (fst again).ff;
+  check_array_close "matched seed data" data_matched.ff (snd again).ff;
+  let silent =
+    let open S in
+    { fano = tensor [| 2; 1; 1 |] [| 0.; 0. |]
+    ; mean = tensor [| 2; 1; 1 |] [| 0.; 0. |]
+    ; var = tensor [| 2; 1; 1 |] [| 0.; 0. |]
+    ; n_trials = [| 4; 4 |]
+    ; window_starts = [| 0 |]
+    ; ddof = 1
+    }
+  in
+  let silent_matched = S.mean_matched_fano ~repeats:2 silent in
+  check_nan "mean matched silent ff" silent_matched.ff.(0);
+  check_array_close "mean matched silent retained" [| 0. |] silent_matched.retained;
+  check_int_array "mean matched silent matched" [| 0 |] silent_matched.matched;
+  check_int_array "mean matched silent active" [| 0 |] silent_matched.active;
+  expect_invalid_contains "mean matched repeats" [ "repeats" ] (fun () ->
+    S.mean_matched_fano ~repeats:0 model);
+  expect_invalid_contains "mean matched bins" [ "bins" ] (fun () ->
+    S.mean_matched_fano ~bins:0 model);
+  expect_invalid_contains "mean matched min_mean" [ "min_mean" ] (fun () ->
+    S.mean_matched_fano ~min_mean:(-1.) model);
+  let two_windows =
+    let open S in
+    { model with
+      fano = tensor [| 2; 2; 1 |] [| 2.; 2.; 2.; 2. |]
+    ; mean = tensor [| 2; 2; 1 |] [| 1.; 2.; 1.; 2. |]
+    ; var = tensor [| 2; 2; 1 |] [| 2.; 4.; 2.; 4. |]
+    ; window_starts = [| 0; 2 |]
+    }
+  in
+  expect_invalid_contains
+    "mean matched pair windows"
+    [ "same number of windows" ]
+    (fun () -> S.mean_matched_fano_pair ~model ~data:two_windows ());
+  let shifted =
+    let open S in
+    { data with window_starts = [| 1 |] }
+  in
+  expect_invalid_contains "mean matched pair starts" [ "same window starts" ] (fun () ->
+    S.mean_matched_fano_pair ~model ~data:shifted ())
+
 let test_quenching () =
   let fano = tensor [| 1; 4; 1 |] [| 2.; 1.5; 1.; 0.5 |] in
   let q = S.quenching ~fano ~baseline:(0, 2) ~response:(2, 4) ~eps:1e-12 () in
@@ -494,6 +575,7 @@ let () =
   test_population_weights ();
   test_population_singular_and_degenerate ();
   test_noncontiguous_conditions ();
+  test_mean_matched ();
   test_quenching ();
   test_fano_distance ();
   test_validation ();

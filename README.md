@@ -78,10 +78,10 @@ The DMFC_RSG global variant is a documented paper reading, not an
 inputs and are listed in `plan.md` §9.
 
 `Lvm_eval.Spike_stats` provides windowed per-condition/per-neuron Fano tables,
-the population variance-vs-mean regression, baseline/response quenching summaries
-and a population Fano distance. Mean-matching, the rate/emission decomposition,
-short-lag autocorrelation and population rate spread are not part of this
-release.
+the population variance-vs-mean regression, baseline/response quenching summaries,
+a population Fano distance and a mean-matched raw Fano curve. The rate/emission
+decomposition is application-side because it needs model readouts; short-lag
+autocorrelation and population rate spread are not part of this release.
 
 ## License
 

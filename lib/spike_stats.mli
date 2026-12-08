@@ -16,17 +16,18 @@
 
     The paper-specific choices are the per-neuron/per-condition windowed mean and
     variance, the raw Fano factor as a weighted regression slope across those
-    points, and the mean-matched variant. The mean-matched variant is described
-    here for context and is not implemented. The paper used a 50 ms window
-    stepped by 10 ms; [window_bins] and [stride_bins] are caller arguments, so
-    that choice is not baked in. The weight formula, [ddof], [eps], intercept
-    handling, table layout and scalar summaries are implementation choices, not
+    points, and the mean-matched variant, implemented by {!mean_matched_fano}
+    and {!mean_matched_fano_pair}. The paper used a 50 ms window stepped by
+    10 ms; [window_bins] and [stride_bins] are caller arguments, so that choice
+    is not baked in. The weight formula, [ddof], [eps], intercept handling,
+    table layout and scalar summaries are implementation choices, not
     prescriptions from the paper.
 
-    This module implements the windowed table and the population raw regression.
-    It does not implement mean-matching, rate/emission decomposition, short-lag
-    autocorrelation, population rate spread, or noise correlations; those are not
-    part of this estimator.
+    This module implements the windowed table, the raw and mean-matched
+    population regressions, and the quenching summaries. It does not implement
+    the rate/emission decomposition (which needs model readouts), short-lag
+    autocorrelation, population rate spread, or noise correlations; those are
+    not part of this estimator.
 
     {b What the estimator sees.} The input is a spike raster, not a model. The
     caller supplies model-sampled and observed spikes as two separate arguments
@@ -157,6 +158,78 @@ type population =
     wrong length, if any condition has fewer than two trials, if [ddof] is
     outside its range, or if [min_mean] is negative or non-finite. *)
 val population_fano : ?through_origin:bool -> ?min_mean:float -> fano_table -> population
+
+(** A mean-matched raw Fano curve.
+
+    [ff.(w)] is the weighted regression slope of variance against mean after the
+    points at window [w] have been subsampled to a common mean-count
+    distribution. [retained.(w)] is the fraction of the window's active points
+    that survived the match, [matched.(w)] the common matched point count, and
+    [active.(w)] the number of active points before matching.
+
+    [ff.(w)] is [nan] where no matched points remain or the matched regression is
+    singular. A low [retained] means the matched curve is based on a small,
+    possibly unrepresentative subset; report it and compare with the unmatched
+    [population.raw_ff]. *)
+type mean_matched =
+  { ff : float array
+  ; retained : float array
+  ; matched : int array
+  ; active : int array
+  }
+
+(** [mean_matched_fano ?repeats ?seed ?bins ?min_mean table] is the
+    mean-matched raw Fano curve of one table.
+
+    The matching follows Churchland et al.'s control for changing mean rates:
+    active points are binned by their mean count, the greatest common histogram
+    across the windows is found (the minimum count in each bin), and each window
+    is subsampled to that common histogram. The weighted regression of
+    {!population_fano} is then refit on the matched points. The random
+    subsampling is repeated [repeats] times (default [50]) and the slopes are
+    averaged. [seed] defaults to [0] and makes the result reproducible.
+
+    The bins are equal-width over the observed active mean range, from
+    [min_mean] to the largest active mean; values above that range clamp to the
+    last bin. [bins] defaults to [20]. The paper does not state its bin width, so
+    this is an implementation choice; report [retained] and check that the result
+    is stable under a different [bins].
+
+    [min_mean] defaults to [0.] and has the meaning it has in
+    {!population_fano}. Raises [Invalid_argument] on a bad table, [repeats <= 0],
+    [bins <= 0], or a negative/non-finite [min_mean]. *)
+val mean_matched_fano
+  :  ?repeats:int
+  -> ?seed:int
+  -> ?bins:int
+  -> ?min_mean:float
+  -> fano_table
+  -> mean_matched
+
+(** [mean_matched_fano_pair ?repeats ?seed ?bins ?min_mean ~model ~data ()] is
+    the shared mean-matched comparison of two tables.
+
+    Unlike {!mean_matched_fano}, the common histogram is computed across both
+    tables and all windows, so the model and data matched raw FF curves are
+    compared at the same mean-count distribution. This is the model-vs-data
+    adaptation; the paper's procedure matches within one dataset across time.
+
+    The two tables must have the same number of windows and the same
+    [window_starts]. The result is [(model_matched, data_matched)], in that
+    order. Within each repeat, each table's points are subsampled independently
+    to the shared common histogram. [retained] is reported per table and window.
+
+    Raises [Invalid_argument] as {!mean_matched_fano}, and additionally if the
+    tables' window counts or window starts disagree. *)
+val mean_matched_fano_pair
+  :  ?repeats:int
+  -> ?seed:int
+  -> ?bins:int
+  -> ?min_mean:float
+  -> model:fano_table
+  -> data:fano_table
+  -> unit
+  -> mean_matched * mean_matched
 
 (** The baseline/response comparison of a Fano table.
 

@@ -32,6 +32,13 @@ type population =
   ; n_points : int array
   }
 
+type mean_matched =
+  { ff : float array
+  ; retained : float array
+  ; matched : int array
+  ; active : int array
+  }
+
 type quenching =
   { pre : Nx.host Nx.float64_t
   ; post : Nx.host Nx.float64_t
@@ -228,6 +235,64 @@ let sampling_variance ~mean ~trials ~ddof =
   let scale = (k -. 1.) /. (k -. Float.of_int ddof) in
   scale *. scale *. base
 
+let window_arrays table window =
+  let means = Nx.slice [ Nx.A; Nx.I window; Nx.A ] table.mean |> Nx.to_array in
+  let vars = Nx.slice [ Nx.A; Nx.I window; Nx.A ] table.var |> Nx.to_array in
+  let fanos = Nx.slice [ Nx.A; Nx.I window; Nx.A ] table.fano |> Nx.to_array in
+  means, vars, fanos
+
+let active_indices ~means ~vars ~min_mean =
+  let indices = ref [] in
+  Array.iteri
+    (fun index mean ->
+       let var = vars.(index) in
+       if Float.is_finite mean && Float.is_finite var && mean > min_mean && var >= 0.
+       then indices := index :: !indices)
+    means;
+  Array.of_list (List.rev !indices)
+
+let weighted_regression ~means ~vars ~n_trials ~n_neurons ~ddof ~indices ~through_origin =
+  let s0 = ref 0.
+  and s1 = ref 0.
+  and s2 = ref 0.
+  and t0 = ref 0.
+  and t1 = ref 0. in
+  let active = ref 0 in
+  Array.iter
+    (fun index ->
+       let mean = means.(index) in
+       let var = vars.(index) in
+       let condition = index / n_neurons in
+       let trials = n_trials.(condition) in
+       let variance = sampling_variance ~mean ~trials ~ddof in
+       if Float.is_finite variance && variance > 0.
+       then (
+         let weight = 1. /. variance in
+         s0 := !s0 +. weight;
+         s1 := !s1 +. (weight *. mean);
+         s2 := !s2 +. (weight *. mean *. mean);
+         t0 := !t0 +. (weight *. var);
+         t1 := !t1 +. (weight *. mean *. var);
+         incr active))
+    indices;
+  if !active < 2
+  then Float.nan, Float.nan, !active
+  else if through_origin
+  then
+    if !s2 > 0. && Float.is_finite !s2
+    then 0., !t1 /. !s2, !active
+    else 0., Float.nan, !active
+  else (
+    let determinant = (!s0 *. !s2) -. (!s1 *. !s1) in
+    if Float.is_finite determinant && determinant > 0.
+    then (
+      let slope = ((!s0 *. !t1) -. (!s1 *. !t0)) /. determinant in
+      let intercept = (!t0 -. (slope *. !s1)) /. !s0 in
+      if Float.is_finite slope && Float.is_finite intercept
+      then intercept, slope, !active
+      else Float.nan, Float.nan, !active)
+    else Float.nan, Float.nan, !active)
+
 let population_fano ?(through_origin = false) ?(min_mean = 0.) table =
   let fn = "Lvm_eval.Spike_stats.population_fano" in
   validate_table fn table;
@@ -245,68 +310,246 @@ let population_fano ?(through_origin = false) ?(min_mean = 0.) table =
   let mean_count = Array.make n_windows Float.nan in
   let n_points = Array.make n_windows 0 in
   for window = 0 to n_windows - 1 do
-    let means = Nx.slice [ Nx.A; Nx.I window; Nx.A ] table.mean |> Nx.to_array in
-    let vars = Nx.slice [ Nx.A; Nx.I window; Nx.A ] table.var |> Nx.to_array in
-    let fanos = Nx.slice [ Nx.A; Nx.I window; Nx.A ] table.fano |> Nx.to_array in
-    let s0 = ref 0.
-    and s1 = ref 0.
-    and s2 = ref 0.
-    and t0 = ref 0.
-    and t1 = ref 0. in
-    let active = ref 0 in
-    let ff_sum = ref 0. in
-    let ff_count = ref 0 in
-    let mean_sum = ref 0. in
-    let mean_count_finite = ref 0 in
+    let means, vars, fanos = window_arrays table window in
+    let indices = active_indices ~means ~vars ~min_mean in
+    let offset, slope, active =
+      weighted_regression
+        ~means
+        ~vars
+        ~n_trials:table.n_trials
+        ~n_neurons
+        ~ddof:table.ddof
+        ~indices
+        ~through_origin
+    in
+    raw_ff.(window) <- slope;
+    intercept.(window) <- offset;
+    n_points.(window) <- active;
+    let mean_sum = ref 0.
+    and mean_finite = ref 0
+    and ff_sum = ref 0.
+    and ff_count = ref 0 in
     Array.iteri
-      (fun index mean ->
-         let var = vars.(index) in
-         let fano = fanos.(index) in
+      (fun _ mean ->
          if Float.is_finite mean
          then (
            mean_sum := !mean_sum +. mean;
-           incr mean_count_finite);
-         if Float.is_finite mean && Float.is_finite var && mean > min_mean && var >= 0.
-         then (
-           let condition = index / n_neurons in
-           let trials = table.n_trials.(condition) in
-           let variance = sampling_variance ~mean ~trials ~ddof:table.ddof in
-           if Float.is_finite variance && variance > 0.
-           then (
-             let weight = 1. /. variance in
-             s0 := !s0 +. weight;
-             s1 := !s1 +. (weight *. mean);
-             s2 := !s2 +. (weight *. mean *. mean);
-             t0 := !t0 +. (weight *. var);
-             t1 := !t1 +. (weight *. mean *. var);
-             incr active;
-             if Float.is_finite fano
-             then (
-               ff_sum := !ff_sum +. fano;
-               incr ff_count))))
+           incr mean_finite))
       means;
-    n_points.(window) <- !active;
-    if !mean_count_finite > 0
-    then mean_count.(window) <- !mean_sum /. Float.of_int !mean_count_finite;
-    if !ff_count > 0 then mean_ff.(window) <- !ff_sum /. Float.of_int !ff_count;
-    if !active >= 2
-    then
-      if through_origin
-      then (
-        intercept.(window) <- 0.;
-        if !s2 > 0. && Float.is_finite !s2 then raw_ff.(window) <- !t1 /. !s2)
-      else (
-        let determinant = (!s0 *. !s2) -. (!s1 *. !s1) in
-        if Float.is_finite determinant && determinant > 0.
-        then (
-          let slope = ((!s0 *. !t1) -. (!s1 *. !t0)) /. determinant in
-          let offset = (!t0 -. (slope *. !s1)) /. !s0 in
-          if Float.is_finite slope && Float.is_finite offset
-          then (
-            raw_ff.(window) <- slope;
-            intercept.(window) <- offset)))
+    Array.iter
+      (fun index ->
+         let fano = fanos.(index) in
+         if Float.is_finite fano
+         then (
+           ff_sum := !ff_sum +. fano;
+           incr ff_count))
+      indices;
+    if !mean_finite > 0 then mean_count.(window) <- !mean_sum /. Float.of_int !mean_finite;
+    if !ff_count > 0 then mean_ff.(window) <- !ff_sum /. Float.of_int !ff_count
   done;
   { raw_ff; intercept; mean_ff; mean_count; n_points }
+
+type matching_side =
+  { side_table : fano_table
+  ; side_means : float array array
+  ; side_vars : float array array
+  ; side_active : int array array
+  ; side_hist : int array array
+  ; side_by_bin : int array array array
+  }
+
+let select_indices indices k state =
+  let n = Array.length indices in
+  if k <= 0
+  then [||]
+  else if k >= n
+  then indices
+  else (
+    let pool = Array.copy indices in
+    for j = 0 to k - 1 do
+      let p = j + Random.State.int state (n - j) in
+      let tmp = pool.(j) in
+      pool.(j) <- pool.(p);
+      pool.(p) <- tmp
+    done;
+    Array.sub pool 0 k)
+
+let mean_matched_tables ~fn ~repeats ~seed ~bins ~min_mean tables =
+  if repeats <= 0
+  then invalid fn (Printf.sprintf "repeats must be positive, got %d" repeats);
+  if bins <= 0 then invalid fn (Printf.sprintf "bins must be positive, got %d" bins);
+  if (not (Float.is_finite min_mean)) || min_mean < 0.
+  then
+    invalid
+      fn
+      (Printf.sprintf "min_mean must be nonnegative and finite, got %.17g" min_mean);
+  if Array.length tables = 0 then invalid fn "at least one table is required";
+  Array.iter (validate_table fn) tables;
+  let n_windows = (Nx.shape tables.(0).fano).(1) in
+  Array.iter
+    (fun table ->
+       if (Nx.shape table.fano).(1) <> n_windows
+       then invalid fn "all tables must have the same number of windows")
+    tables;
+  Array.iter
+    (fun table ->
+       if not (Array.equal Int.equal table.window_starts tables.(0).window_starts)
+       then invalid fn "all tables must use the same window starts")
+    tables;
+  let sides =
+    Array.map
+      (fun table ->
+         let arrays = Array.init n_windows (fun window -> window_arrays table window) in
+         let means = Array.map (fun (mean, _, _) -> mean) arrays in
+         let vars = Array.map (fun (_, var, _) -> var) arrays in
+         let active =
+           Array.init n_windows (fun window ->
+             active_indices ~means:means.(window) ~vars:vars.(window) ~min_mean)
+         in
+         { side_table = table
+         ; side_means = means
+         ; side_vars = vars
+         ; side_active = active
+         ; side_hist = [||]
+         ; side_by_bin = [||]
+         })
+      tables
+  in
+  let hi = ref min_mean in
+  Array.iter
+    (fun side ->
+       Array.iteri
+         (fun window indices ->
+            Array.iter
+              (fun index ->
+                 let mean = side.side_means.(window).(index) in
+                 if mean > !hi then hi := mean)
+              indices)
+         side.side_active)
+    sides;
+  let span = !hi -. min_mean in
+  let bin_of mean =
+    if span <= 0.
+    then 0
+    else
+      Int.min (bins - 1) (Int.of_float ((mean -. min_mean) /. span *. Float.of_int bins))
+  in
+  let sides =
+    Array.map
+      (fun side ->
+         let hist = Array.init n_windows (fun _ -> Array.make bins 0) in
+         let lists = Array.init n_windows (fun _ -> Array.init bins (fun _ -> [])) in
+         Array.iteri
+           (fun window indices ->
+              Array.iter
+                (fun index ->
+                   let bin = bin_of side.side_means.(window).(index) in
+                   hist.(window).(bin) <- hist.(window).(bin) + 1;
+                   lists.(window).(bin) <- index :: lists.(window).(bin))
+                indices)
+           side.side_active;
+         let by_bin =
+           Array.map
+             (fun row -> Array.map (fun indices -> Array.of_list (List.rev indices)) row)
+             lists
+         in
+         { side with side_hist = hist; side_by_bin = by_bin })
+      sides
+  in
+  let common = Array.make bins Int.max_int in
+  Array.iter
+    (fun side ->
+       Array.iter
+         (fun hist ->
+            Array.iteri
+              (fun bin count -> if count < common.(bin) then common.(bin) <- count)
+              hist)
+         side.side_hist)
+    sides;
+  let common = Array.map (fun count -> if count = Int.max_int then 0 else count) common in
+  let matched = Array.fold_left ( + ) 0 common in
+  let active_counts =
+    Array.map (fun side -> Array.map Array.length side.side_active) sides
+  in
+  let n_sides = Array.length sides in
+  let sums = Array.make_matrix n_sides n_windows 0. in
+  let counts = Array.make_matrix n_sides n_windows 0 in
+  for repeat = 0 to repeats - 1 do
+    let state = Random.State.make [| seed + repeat |] in
+    Array.iteri
+      (fun side_index side ->
+         let n_neurons = (Nx.shape side.side_table.fano).(2) in
+         Array.iteri
+           (fun window _ ->
+              let selected =
+                Array.to_list
+                  (Array.init bins (fun bin ->
+                     select_indices side.side_by_bin.(window).(bin) common.(bin) state))
+                |> Array.concat
+              in
+              let _, slope, _ =
+                weighted_regression
+                  ~means:side.side_means.(window)
+                  ~vars:side.side_vars.(window)
+                  ~n_trials:side.side_table.n_trials
+                  ~n_neurons
+                  ~ddof:side.side_table.ddof
+                  ~indices:selected
+                  ~through_origin:false
+              in
+              if Float.is_finite slope
+              then (
+                sums.(side_index).(window) <- sums.(side_index).(window) +. slope;
+                counts.(side_index).(window) <- counts.(side_index).(window) + 1))
+           side.side_active)
+      sides
+  done;
+  Array.init n_sides (fun side_index ->
+    let ff =
+      Array.init n_windows (fun window ->
+        if counts.(side_index).(window) > 0
+        then sums.(side_index).(window) /. Float.of_int counts.(side_index).(window)
+        else Float.nan)
+    in
+    let retained =
+      Array.init n_windows (fun window ->
+        let active = active_counts.(side_index).(window) in
+        if active > 0 then Float.of_int matched /. Float.of_int active else 0.)
+    in
+    { ff
+    ; retained
+    ; matched = Array.make n_windows matched
+    ; active = active_counts.(side_index)
+    })
+
+let mean_matched_fano ?(repeats = 50) ?(seed = 0) ?(bins = 20) ?(min_mean = 0.) table =
+  (mean_matched_tables
+     ~fn:"Lvm_eval.Spike_stats.mean_matched_fano"
+     ~repeats
+     ~seed
+     ~bins
+     ~min_mean
+     [| table |]).(0)
+
+let mean_matched_fano_pair
+      ?(repeats = 50)
+      ?(seed = 0)
+      ?(bins = 20)
+      ?(min_mean = 0.)
+      ~model
+      ~data
+      ()
+  =
+  let matched =
+    mean_matched_tables
+      ~fn:"Lvm_eval.Spike_stats.mean_matched_fano_pair"
+      ~repeats
+      ~seed
+      ~bins
+      ~min_mean
+      [| model; data |]
+  in
+  matched.(0), matched.(1)
 
 let quenching
       ~fano
