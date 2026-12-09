@@ -2,4 +2,17 @@
  (name lvm_eval)
  (public_name lvm-eval)
  (libraries nx)
- (modules lvm_eval check mask numeric r2 pearson ridge bits psth dmfc decode spike_stats))
+ (modules
+ lvm_eval
+ check
+ mask
+ numeric
+ r2
+ pearson
+ ridge
+ bits
+ psth
+ dmfc
+ decode
+ procrustes
+ spike_stats))

@@ -20,7 +20,7 @@ scalars; the spike-statistics module is a separate diagnostic family.
 - models, weights, checkpoints, optimisers, or training code;
 - data loading, trial splitting, trial alignment, binning, storage, or dataset
   configs;
-- a dependency on `distil` or any other caller;
+- a dependency on any caller;
 - file I/O or a CLI in the first release.
 
 Callers own the data and the model. They pass held-in-derived model outputs,
@@ -77,13 +77,24 @@ The library builds against the Nx API at Raven
 first release reproduces the `nlb_tools` NLB metrics for valid inputs.
 The DMFC_RSG global variant is a documented paper reading, not an
 `nlb_tools` reproduction. Deliberate deviations are limited to degenerate
-inputs and are listed in `docs/implementation-notes.md` §9.
+inputs and are listed in `docs/implementation-notes.md` §9. The Procrustes
+module has no reference implementation; it is a documented reading of the
+Lorenz long-rollout comparison, and its choices are recorded in
+`docs/implementation-notes.md` §17 and in `lib/procrustes.mli`.
 
 `Lvm_eval.Spike_stats` provides windowed per-condition/per-neuron Fano tables,
 the population variance-vs-mean regression, baseline/response quenching summaries,
 a population Fano distance and a mean-matched raw Fano curve. The rate/emission
 decomposition is application-side because it needs model readouts; short-lag
 autocorrelation and population rate spread are not part of this release.
+
+`Lvm_eval.Procrustes` is a separate latent-geometry diagnostic, added after the
+0.1.0 release. It takes two `[row;dim]` host float64 point clouds, fits a
+similarity transform (rotation/reflection, isotropic scale, translation) with a
+known correspondence or by nearest-neighbour Procrustes (ICP), and reports
+forward, backward and symmetric nearest-neighbour residuals with normalized RMS
+and R². It is not an NLB metric; the module header records the definitions and
+choices.
 
 ## License
 

@@ -35,3 +35,8 @@
  (name test_spike_stats)
  (modules test_spike_stats)
  (libraries nx lvm_eval))
+
+(test
+ (name test_procrustes)
+ (modules test_procrustes)
+ (libraries nx lvm_eval))

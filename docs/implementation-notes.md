@@ -935,6 +935,88 @@ float64 only (§8).
   @ci` passes, and the synthetic goldens still match within the tolerance in
   §5.3.
 
+## 17. Procrustes (post-0.1.0)
+
+### 17.1 Source and scope
+
+The DistIL abstract (Results, Fig. B top) compares long
+autonomous Lorenz trajectories with the ground truth "through a Procrustes
+analysis". It gives no equation, algorithm or scalar. The iLQR-VAE paper's
+Lorenz metric is the normalized k-step MSE / R²_k (Appendix H, Eqs. S41-S42),
+not Procrustes; that metric is not implemented here.
+
+`Lvm_eval.Procrustes` is therefore a documented paper reading, like the DMFC
+global variant. The standard math is Schonemann (1966) and Umeyama (1991) for
+the paired similarity solution, and Besl and McKay (1992) for the
+nearest-neighbour iteration. There is no `nlb_tools` reference implementation.
+
+### 17.2 Definition
+
+Inputs are `[row;dim]` host float64 point clouds. The transform is
+`T(x) = scale * (x @ rotation) + offset`, with `rotation` orthogonal, reflections
+allowed, and `scale >= 0`.
+
+- `paired` requires row `i` of `source` and row `i` of `target` to correspond.
+  It uses the closed-form similarity Procrustes solution: with centered
+  `Xc, Yc`, `M = Xc^T Yc = U S V^T`, `R = U V^T`, and
+  `scale = sum (S) / ||Xc||_F^2`; `scale = false` fixes the scale at 1.
+- `unpaired` has no correspondence. It alternates a nearest-neighbour
+  assignment with a Procrustes fit (ICP). The initial rotations are the identity
+  and the principal axes of the two clouds with every sign combination (at most
+  eight); translations map the source mean to the target mean. The candidate
+  with the smallest symmetric Chamfer mean squared distance is returned.
+
+Residuals are per-row mean squared Euclidean distances, not per-coordinate and
+not Frobenius totals. For `unpaired`, `forward` matches every source row to its
+nearest target row and `backward` matches every target row to its nearest
+aligned source row; `symmetric = 0.5 * (forward + backward)`. `rms = sqrt mse`,
+`target_rms = sqrt (variance of target)`, `normalized_rms = rms / target_rms`,
+and `r2 = 1 - mse / target_variance`.
+
+### 17.3 Scale conventions
+
+`unpaired` exposes three conventions so that the Lorenz experiment can compare
+them:
+
+- `\`Moment` (default): `scale = sqrt (var target / var source)` fixed once,
+  then a rigid ICP. This is the old distil experiment's convention. It avoids
+  the nearest-neighbour shrinkage bias of a free scale.
+- `\`Fixed`: scale 1, rigid ICP.
+- `\`Free`: the scale is re-estimated at every ICP step from the current
+  correspondence. This is the classical similarity-ICP choice, but it can stop
+  in a local minimum or shrink the source when the target is dense; the tests
+  cover a well-conditioned recovery and a local-minimum case, and the caller
+  should report the fitted scale.
+
+### 17.4 Deviations from the old distil implementation
+
+The old experiment (`ad3ff45`, later `analysis.ml`, removed in `eea7c84`) used
+moment-matched scale and rigid ICP. Its paired Procrustes formula was correct
+but its `~scale:true` branch was unused by the cloud fit. Its residual used
+`Nx.mean` over all `n * dim` elements, so `long_procrustes_rms` was a
+per-coordinate MSE, not a per-point RMS; for `dim = 3` the per-point MSE is
+three times that value and the RMS is its square root. The new module reports
+per-point MSE/RMS, normalized RMS and R2 explicitly, and also exposes
+`symmetric.mse / dim` only if the caller wants the old per-coordinate number.
+The old nearest-neighbour search materialised an `n x m` matrix; the new search
+is blocked. The old fit used a fixed iteration count and no convergence check;
+`unpaired` reports `iterations` and `converged`. The old experiment fitted and
+scored on the same subsample; callers can now fit on one cloud pair and call
+`residual` on another.
+
+### 17.5 Verification
+
+`test/test_procrustes.ml` uses analytic synthetic clouds, not fixtures:
+paired exact recovery (including reflection and the zero-cross-covariance
+scale-0 case), unpaired recovery from permuted clouds, all three scale modes,
+partial coverage (backward > forward), determinism, 1D/2D/3D, a multi-block
+cloud, out-of-sample `residual`, hand-calculated residuals and transforms,
+validation errors, and no mutation. The tolerance is relative 1e-6 in float64.
+
+The lvm-eval suite is `dune build @ci` (fmt + runtest). The distil Lorenz
+caller is separate: `analysis.ml` writes the clouds and `eval.ml` calls this
+module; see the distil repository's AGENTS/README for the application side.
+
 ## References
 
 - Paper: `https://arxiv.org/html/2109.04463v4` §3.2, §3.3, §A.5.1,

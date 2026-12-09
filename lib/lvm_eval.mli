@@ -4,4 +4,5 @@ module Bits : module type of Bits
 module Psth : module type of Psth
 module Dmfc : module type of Dmfc
 module Decode : module type of Decode
+module Procrustes : module type of Procrustes
 module Spike_stats : module type of Spike_stats
