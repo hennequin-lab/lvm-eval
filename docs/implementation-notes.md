@@ -1,10 +1,13 @@
-# lvm-eval implementation plan
+# lvm-eval implementation notes (0.1.0)
 
-Status: first release implemented; phase-5 review complete; ported to the new
-Nx API pinned by murder. This plan is the source of truth for the first
-release. `README.md` is the short user-facing summary and
-`docs/nlb-protocol.md` is the dataset-value reference. If this plan and an
-older README proposal disagree, this plan wins.
+Status: **historical record.** These notes specify and review the 0.1.0
+release, which is implemented and ported to the new Nx API pinned by murder.
+They are kept as the audit trail for the metric definitions, the verification
+strategy, and the deviations from `nlb_tools`. They are not a roadmap and not
+a statement of current behaviour: `README.md` is the user-facing summary,
+`lib/lvm_eval.mli` is the API, and `docs/nlb-protocol.md` is the dataset-value
+reference. Where these notes and the code disagree, the code and its tests
+win.
 
 Real paths in this repository's environment:
 
@@ -96,7 +99,7 @@ reference/
 
 `check`, `mask`, `numeric`, `r2`, `pearson`, and `ridge` are shared helpers,
 not hypothetical future abstractions. No other abstraction is added unless
-this plan is amended.
+these notes are amended.
 
 ### 2.3 Public/private modules
 
@@ -123,7 +126,7 @@ modules only.
 ## 3. Public API sketch
 
 The signatures below are the public interface implemented in `lib/` and kept in
-sync with the plan.
+sync with these notes.
 
 ```ocaml
 module Bits : sig
@@ -542,7 +545,7 @@ expected values.
 - Velocity: `evaluation.py:437 velocity_decoding`, including the default
   `GridSearchCV` path.
 
-The fixture environment is fixed for this plan at:
+The fixture environment is fixed for these notes at:
 
 - Python 3.13.5
 - numpy 2.5.4
@@ -683,11 +686,13 @@ murder's pin, and it documents the host-tensor API.
 `docs/nlb-protocol.md` records dataset values as documentation only. No
 dataset configs or presets are compiled into the library.
 
-## 7. Milestones
+## 7. Milestones (0.1.0, complete)
 
-All six milestones are complete. The order was deliberate: shared helpers and
-bps first; forward is the same core; PSTH; DMFC code; DMFC global; velocity
-decoding last. Each milestone is one coherent task with a done-check.
+All six milestones are complete. This section is retained as the acceptance
+record — each done-check is what the phase-5 review verified — not as
+outstanding work. The order was deliberate: shared helpers and bps first;
+forward is the same core; PSTH; DMFC code; DMFC global; velocity decoding
+last. Each milestone was one coherent task with a done-check.
 
 ### Milestone 1 — shared helpers + co-smoothing bps
 
@@ -888,7 +893,7 @@ These are distil changes; `lvm-eval` never depends on distil.
 | Velocity decoding | Align behaviour at the NLB lag (MC_Maze 100 ms; scaling 120 ms) or document a different alignment; pass per-bin rates; use the NLB decoder protocol (no standardization, sample-wise 5-fold) for NLB-comparable numbers; keep `Distil.Decode` only for distil diagnostics. |
 | Dependency | Distil pins `lvm-eval`; `lvm-eval` never imports or depends on distil. The user plans to modify distil’s data format to the MC_Maze NLB format. |
 
-## 15. Phase-5 review
+## 15. Phase-5 review (0.1.0 release record)
 
 The first release is complete.
 

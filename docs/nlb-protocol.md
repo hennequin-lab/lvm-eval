@@ -99,7 +99,8 @@ Citations:
 - **The DMFC global variant is not in `nlb_tools`.** The dataset values above
   describe the `nlb_tools` per-condition variant. The global variant uses the
   same per-trial speed and set-go mask but one Pearson r across all eval
-  trials; its goldens come from a separate Python script. See `plan.md` §4.5.
+  trials; its goldens come from a separate Python script. See
+  [`implementation-notes.md`](implementation-notes.md) §4.5.
 - **5 ms vs 20 ms.** The paper describes 5 ms submissions; `nlb_tools` also
   evaluates 20 ms submissions (`evaluation.py:56-65` loops over `[5, 20]`).
   Bin width is data preparation; `lvm-eval` metrics consume per-bin rates and
@@ -108,5 +109,6 @@ Citations:
 ## Related documents
 
 - [`../README.md`](../README.md) — short library overview.
-- [`../plan.md`](../plan.md) — API, metric specifications, verification,
-  milestones, edge cases, and known deviations.
+- [`implementation-notes.md`](implementation-notes.md) — 0.1.0 implementation
+  record: API, metric specifications, verification, milestone acceptance
+  checks, edge cases, and known deviations.

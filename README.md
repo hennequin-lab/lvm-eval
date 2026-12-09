@@ -39,7 +39,7 @@ Raven at murder's pin. The current lock resolves Raven at
 `38f65aa94cd513570fe64195d28f2ae0ae67017e`; the murder commit used to generate
 that lock was `1d8a39c1a45944bad5055ed5a36a2592a5c7d147`. No sibling checkout is
 required. The exact pin, lock and Raven dev-package workaround are in
-[`plan.md`](plan.md) §6.
+[`docs/implementation-notes.md`](docs/implementation-notes.md) §6.
 
 ```text
 (pin
@@ -54,7 +54,8 @@ Replace `<lvm-eval-commit>` with a full commit SHA or release tag that includes
 the Nx API port.
 
 After the caller's own `dune pkg lock`, apply the Raven dev-package workaround
-from [`plan.md`](plan.md) §6.2 to the caller's lock. Raven is a monorepo whose
+from [`docs/implementation-notes.md`](docs/implementation-notes.md) §6.2 to the
+caller's lock. Raven is a monorepo whose
 package-private tests otherwise fail the pinned-dev build; the workaround is
 required for a clean consumer build.
 
@@ -64,9 +65,10 @@ required for a clean consumer build.
 
 First release implemented. The Dune project, library, tests, and synthetic
 golden fixtures are in place. There is no CLI and no file I/O in the
-first release. [`plan.md`](plan.md) is the implementation plan and review record,
-including the public API, metric specifications, verification strategy,
-milestones, edge-case behaviour, and known deviations.
+first release. [`docs/implementation-notes.md`](docs/implementation-notes.md) is the
+0.1.0 implementation record, including the public API, metric specifications,
+verification strategy, milestone acceptance checks, edge-case behaviour, and
+known deviations.
 [`docs/nlb-protocol.md`](docs/nlb-protocol.md) records the dataset-level NLB
 values for callers; those values are documentation, not code presets.
 
@@ -75,7 +77,7 @@ The library builds against the Nx API at Raven
 first release reproduces the `nlb_tools` NLB metrics for valid inputs.
 The DMFC_RSG global variant is a documented paper reading, not an
 `nlb_tools` reproduction. Deliberate deviations are limited to degenerate
-inputs and are listed in `plan.md` §9.
+inputs and are listed in `docs/implementation-notes.md` §9.
 
 `Lvm_eval.Spike_stats` provides windowed per-condition/per-neuron Fano tables,
 the population variance-vs-mean regression, baseline/response quenching summaries,
