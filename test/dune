@@ -40,3 +40,8 @@
  (name test_procrustes)
  (modules test_procrustes)
  (libraries nx lvm_eval))
+
+(test
+ (name test_pearson)
+ (modules test_pearson)
+ (libraries nx lvm_eval))

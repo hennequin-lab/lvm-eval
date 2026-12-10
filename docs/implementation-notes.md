@@ -1017,6 +1017,38 @@ The lvm-eval suite is `dune build @ci` (fmt + runtest). The distil Lorenz
 caller is separate: `analysis.ml` writes the clouds and `eval.ml` calls this
 module; see the distil repository's AGENTS/README for the application side.
 
+## 18. Pearson correlation (post-0.1.0)
+
+### 18.1 Scope
+
+`Lvm_eval.Pearson` exposes the sample Pearson r that was previously an
+internal helper. It is a generic paired-scalar statistic, not a metric family:
+the caller supplies two same-shaped tensors and owns their meaning. Rates, Fano
+factors, times and other paired summaries use the same function; no rate,
+neuron or trial semantics are imposed. This post-0.1.0 change promotes the
+helper to the public API; §2.3 and §15 record the earlier release.
+
+### 18.2 Definition
+
+Inputs are host float64 tensors with the same shape and at least two pooled
+entries. `score` flattens both tensors in row-major order and returns the sample
+Pearson r of the paired entries. Any rank is accepted; negative values are
+allowed; the only value-domain checks are finite values and nonzero variance.
+A constant input has no defined correlation, so `score` raises
+`Invalid_argument` rather than returning NaN. The optional `fn`, `x_arg` and
+`y_arg` arguments name the operation and arguments in error messages and
+default to `Lvm_eval.Pearson.score`, `x` and `y`. The caller owns the pairing
+and the meaning of the entries.
+
+### 18.3 Verification
+
+`test/test_pearson.ml` uses analytic synthetic tensors, not fixtures. It checks
+identical and reversed fields (`r = 1` and `r = -1`), a hand-computed
+non-trivial r, negative values, row-major flattening across two tensor layouts,
+input non-mutation, custom error names, and clear errors for shape,
+entry-count, non-finite and constant inputs. The tolerance is relative 1e-6 in
+float64, and `dune build @ci` runs the suite.
+
 ## References
 
 - Paper: `https://arxiv.org/html/2109.04463v4` §3.2, §3.3, §A.5.1,

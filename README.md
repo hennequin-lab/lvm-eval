@@ -96,6 +96,13 @@ forward, backward and symmetric nearest-neighbour residuals with normalized RMS
 and R². It is not an NLB metric; the module header records the definitions and
 choices.
 
+`Lvm_eval.Pearson` is a public sample-correlation helper. It takes two
+same-shaped host float64 tensors, flattens them in row-major order, and returns
+the sample Pearson r. It is deliberately generic: rates, Fano factors, times and
+other paired summaries use the same function. It imposes no value-domain
+restriction beyond finite values and nonzero variance. Fewer than two entries,
+non-finite values or a constant input raise rather than returning NaN.
+
 ## License
 
 ISC.

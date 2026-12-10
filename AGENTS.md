@@ -15,15 +15,18 @@ First metric set: NLB (https://arxiv.org/html/2109.04463v4), reproduced for vali
   pins.
 - OCaml Raven only for numerics/ML. No Python in the build or runtime.
   Python is used only to generate test fixtures, under reference/, outside dune.
-- lvm-eval never depends on other projects (distil etc.).
+- lvm-eval never depends on downstream callers.
+- Do not name downstream callers in new module docs, README text or new
+  implementation-note sections. Describe the experiment and metric generically;
+  historical notes keep their record.
 - Core metric modules are pure: no file I/O, no global state, no model types.
 - Target only the Nx API at the Raven commit pinned by murder. Do not port to a
   different Raven version.
 
 ## Data responsibility
 - lvm-eval is data-agnostic. It never loads, stores, splits, aligns or
-  defines data, and has no dataset configs. Callers (distil etc.) own all
-  of that and pass tensors in.
+  defines data, and has no dataset configs. Callers own all of that and pass
+  tensors in.
 - Metrics take held-in-derived model outputs, held-out model outputs and
   held-out targets as separate, clearly named arguments, with shapes and
   axis meanings documented. They do not validate alignment, only shape

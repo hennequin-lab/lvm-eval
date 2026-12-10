@@ -75,7 +75,7 @@ let speed_tp_code ~rates_eval ~mask ~conditions ~tp () =
              [| List.length indices |]
              (Array.of_list (List.map (fun trial -> tp.(trial)) indices))
          in
-         Pearson.score ~fn ~x_arg:"speed" ~y_arg:"tp" ~x ~y)
+         Pearson.score ~fn ~x_arg:"speed" ~y_arg:"tp" ~x ~y ())
       condition_list
   in
   List.fold_left ( +. ) 0. correlations /. Float.of_int (List.length correlations)
@@ -128,4 +128,4 @@ let speed_tp_global ~rates_eval ~mask ~tp () =
   in
   let x = Nx.create Nx.float64 [| b |] speeds in
   let y = Nx.create Nx.float64 [| b |] (Array.copy tp) in
-  Pearson.score ~fn ~x_arg:"speed" ~y_arg:"tp" ~x ~y
+  Pearson.score ~fn ~x_arg:"speed" ~y_arg:"tp" ~x ~y ()
