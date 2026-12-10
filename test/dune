@@ -45,3 +45,8 @@
  (name test_pearson)
  (modules test_pearson)
  (libraries nx lvm_eval))
+
+(test
+ (name test_autocorrelation)
+ (modules test_autocorrelation)
+ (libraries nx lvm_eval))

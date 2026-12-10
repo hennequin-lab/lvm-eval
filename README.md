@@ -96,6 +96,14 @@ forward, backward and symmetric nearest-neighbour residuals with normalized RMS
 and R². It is not an NLB metric; the module header records the definitions and
 choices.
 
+`Lvm_eval.Autocorrelation` is a separate latent-trajectory diagnostic, added
+after the 0.1.0 release. It takes `[trial;time;dim]` host float64 trajectories,
+computes the mean-centred per-trial lagged autocorrelation of each coordinate,
+and compares two curves by the mean absolute difference over positive lags. It
+is not an NLB metric, and it is not the spike short-lag statistic proposed in
+`docs/neural-like-metrics.md`; the module header records the definition and the
+deviation from the legacy `acf.awk`.
+
 `Lvm_eval.Pearson` is a public sample-correlation helper. It takes two
 same-shaped host float64 tensors, flattens them in row-major order, and returns
 the sample Pearson r. It is deliberately generic: rates, Fano factors, times and

@@ -1049,6 +1049,71 @@ input non-mutation, custom error names, and clear errors for shape,
 entry-count, non-finite and constant inputs. The tolerance is relative 1e-6 in
 float64, and `dune build @ci` runs the suite.
 
+## 19. Lagged autocorrelation (post-0.1.0)
+
+### 19.1 Source and scope
+
+The associated paper's Lorenz evaluation (Results, Fig. B) compares long
+autonomous trajectories with the ground truth through a Procrustes analysis and
+reports a Wasserstein distance during training; it gives no autocorrelation
+equation. The iLQR-VAE paper's Lorenz metric is the normalized k-step MSE / R²_k (Appendix H,
+Eqs. S41-S42), not an autocorrelation.
+
+The archived Lorenz analysis did compute one:
+`_figs_ARCHIVE/inference/lorenz/acf.awk` and `rollout_autocorr.gp`, fed by the
+`long_plot_gt` and `long_plot_inf_gt` dumps from the old `run_long_rollout`.
+`Lvm_eval.Autocorrelation` is a documented reading of that experiment, not an
+`nlb_tools` or paper reproduction. It is a latent-trajectory diagnostic,
+separate from the spike short-lag statistic proposed in
+`docs/neural-like-metrics.md`.
+
+### 19.2 Definition
+
+Inputs are `[trial;time;dim]` host float64 trajectories. For trial `i`,
+coordinate `j` and lag `k`, with `mu` the trial/coordinate time mean,
+
+```text
+c_k = 1/(T-k) * sum_(t=0)^(T-k-1) (x_t - mu) (x_(t+k) - mu)
+rho_k = c_k / c_0
+```
+
+The reported curve is the mean of `rho_k` over trials, per coordinate. Lag 0 is
+one for every trial and coordinate with positive variance. `lagged` requires a
+strictly increasing, nonnegative lag sequence smaller than the time axis, and
+raises on a constant trial/coordinate because its autocorrelation is undefined.
+
+`distance` is
+
+```text
+mean over k > 0 and j of |model.acf_(k,j) - data.acf_(k,j)|
+```
+
+Lag 0 is excluded because both curves are one there. An autocorrelation can be
+negative or zero, so the comparison is not a log ratio. The caller owns any
+Procrustes alignment and the time units; the metric averages per-trial curves and
+never concatenates trials.
+
+### 19.3 Deviations from the archived script
+
+`acf.awk` used the same `1/(T-k)` covariance and normalized by lag 0, but did not
+subtract the mean. This module mean-centres each rollout and coordinate. On the
+long z-scored Lorenz rollouts the difference is small, but the values are not
+bit-identical to the archived figure. The old figure plotted coordinate 1 of one
+condition; the module returns a curve per coordinate and averages over all
+trials, so a caller can still plot the old single-coordinate view by slicing the
+input. The old script capped `maxk` at `T-1`; callers pass the lag sequence
+explicitly, and `lagged` rejects a lag at or beyond the time axis instead of
+silently truncating.
+
+### 19.4 Verification
+
+`test/test_autocorrelation.ml` uses analytic synthetic trajectories, not
+fixtures. It checks a hand-computed centred sequence (including the `1/(T-k)`
+denominator), a lag subset without lag 0, averaging over trials, a periodic
+signal at half its period and its period, multiple coordinates, the distance
+definition and its exclusion of lag 0, validation errors, and non-mutation. The
+tolerance is relative 1e-6 in float64. `dune build @ci` runs the suite.
+
 ## References
 
 - Paper: `https://arxiv.org/html/2109.04463v4` §3.2, §3.3, §A.5.1,

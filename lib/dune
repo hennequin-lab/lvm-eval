@@ -15,4 +15,5 @@
   dmfc
   decode
   procrustes
+  autocorrelation
   spike_stats))
