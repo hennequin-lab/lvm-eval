@@ -337,6 +337,31 @@ let () =
          ())
 
 let () =
+  let train_rates = load_float "normal_train_rates" in
+  let train_behavior = load_float "normal_train_behavior" in
+  let eval_rates = load_float "normal_eval_rates" in
+  let eval_behavior = load_float "normal_eval_behavior" in
+  let decoder =
+    Lvm_eval.Decode.fit ~rates_train:train_rates ~behaviour_train:train_behavior ()
+  in
+  if not (Float.is_finite (Lvm_eval.Decode.alpha decoder))
+  then failwith "fit: selected alpha is not finite";
+  let predicted = Lvm_eval.Decode.predict decoder ~rates:eval_rates in
+  if not (Array.equal Int.equal (Nx.shape predicted) (Nx.shape eval_behavior))
+  then failwith "fit/predict: prediction shape differs from eval behaviour";
+  let got = Lvm_eval.Decode.r2 ~y_true:eval_behavior ~y_pred:predicted in
+  let expected = 0.99999999998978073 in
+  check_value "fit/predict/r2" expected got;
+  let metric = call ~train_rates ~train_behavior ~eval_rates ~eval_behavior () in
+  check_value "fit/predict/r2 matches velocity_decoding" metric got;
+  expect_invalid_contains
+    "predict feature count"
+    [ "Lvm_eval.Decode.predict"; "fitted on" ]
+    (fun () ->
+       let wrong = Nx.create Nx.float64 [| 1; 5; 3 |] (Array.make 15 1.) in
+       ignore (Lvm_eval.Decode.predict decoder ~rates:wrong))
+
+let () =
   Printf.printf
     "decode: max relative error=%.3e max absolute error (expected zero)=%.3e\n%!"
     !max_relative

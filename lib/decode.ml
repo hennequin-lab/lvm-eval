@@ -23,6 +23,92 @@ let drop_first_column_nan fn arg behaviour =
 
 let all_true_trials trials = Nx.create Nx.bool [| trials; 1 |] (Array.make trials true)
 
+(* A fitted velocity decoder.  [velocity_decoding] remains the authoritative
+   metric; [t] exposes the same centered-ridge fit when a caller needs the
+   predictions themselves, for example to integrate decoded hand trajectories.
+   It has no mask because the trajectory diagnostics use the no-mask path; the
+   masked protocol stays in [velocity_decoding]. *)
+type t =
+  { model : Ridge.t
+  ; alpha : float
+  ; n_features : int
+  ; n_targets : int
+  }
+
+let alpha t = t.alpha
+
+(* Flatten a [trial;time;feature] pair to [sample;feature] matrices and drop the
+   rows [velocity_decoding] drops: a NaN in the first behaviour column marks a
+   row with no target.  The remaining behaviour and rates must be finite. *)
+let prepare fn ~rates_name ~rates ~behaviour_name ~behaviour =
+  Check.require_host fn rates_name rates;
+  Check.require_host fn behaviour_name behaviour;
+  Check.require_rank3 fn rates_name rates;
+  Check.require_rank3 ~axes:"[trial;time;dim]" fn behaviour_name behaviour;
+  let br, tr, nr = shape3 fn rates_name rates in
+  let bb, tb, db = shape3 fn behaviour_name behaviour in
+  if (not (Int.equal br bb)) || not (Int.equal tr tb)
+  then invalid fn (rates_name ^ " and " ^ behaviour_name ^ " must share trial/time");
+  if Int.equal nr 0 || Int.equal db 0
+  then invalid fn "rates and behaviour must have non-zero feature dimensions";
+  let x = flatten_3d fn rates_name rates in
+  let y = flatten_3d fn behaviour_name behaviour in
+  let valid = Nx.logical_not (Nx.isnan (Nx.slice [ A; I 0 ] y)) in
+  let x = Nx.slice [ M valid ] x in
+  let y = drop_first_column_nan fn behaviour_name y in
+  if Int.equal (Nx.shape x).(0) 0 then invalid fn (behaviour_name ^ " retains no samples");
+  if not (Nx.item [] (Nx.all (Nx.isfinite x)))
+  then invalid fn (rates_name ^ " contains NaN or infinity after row dropping");
+  x, y, nr, db
+
+let fit ~rates_train ~behaviour_train ?(alphas = Ridge.default_alphas) ?(folds = 5) () =
+  let fn = "Lvm_eval.Decode.fit" in
+  let x, y, n_features, n_targets =
+    prepare
+      fn
+      ~rates_name:"rates_train"
+      ~rates:rates_train
+      ~behaviour_name:"behaviour_train"
+      ~behaviour:behaviour_train
+  in
+  let alpha = Ridge.select_alpha ~x ~y ~alphas ~folds in
+  { model = Ridge.fit ~x ~y ~alpha; alpha; n_features; n_targets }
+
+let predict t ~rates =
+  let fn = "Lvm_eval.Decode.predict" in
+  Check.require_host fn "rates" rates;
+  Check.require_rank3 fn "rates" rates;
+  let trials, time, n_features = shape3 fn "rates" rates in
+  if not (Int.equal n_features t.n_features)
+  then
+    invalid
+      fn
+      (Printf.sprintf
+         "rates have %d features, but the decoder was fitted on %d"
+         n_features
+         t.n_features);
+  let x = flatten_3d fn "rates" rates in
+  if not (Nx.item [] (Nx.all (Nx.isfinite x)))
+  then invalid fn "rates contains NaN or infinity";
+  Ridge.predict t.model x |> Nx.reshape [| trials; time; t.n_targets |]
+
+let r2 ~y_true ~y_pred =
+  let fn = "Lvm_eval.Decode.r2" in
+  Check.require_host fn "y_true" y_true;
+  Check.require_host fn "y_pred" y_pred;
+  Check.require_rank3 ~axes:"[trial;time;dim]" fn "y_true" y_true;
+  Check.require_rank3 ~axes:"[trial;time;dim]" fn "y_pred" y_pred;
+  Check.require_same_shape fn "y_true" "y_pred" y_true y_pred;
+  let true_rows = flatten_3d fn "y_true" y_true in
+  let pred_rows = flatten_3d fn "y_pred" y_pred in
+  let valid = Nx.logical_not (Nx.isnan (Nx.slice [ A; I 0 ] true_rows)) in
+  let true_rows = Nx.slice [ M valid ] true_rows in
+  let pred_rows = Nx.slice [ M valid ] pred_rows in
+  let true_rows = drop_first_column_nan fn "y_true" true_rows in
+  if not (Nx.item [] (Nx.all (Nx.isfinite pred_rows)))
+  then invalid fn "y_pred contains NaN or infinity after row dropping";
+  R2.score ~y_true:true_rows ~y_pred:pred_rows
+
 let velocity_decoding
       ~rates_train
       ~behaviour_train
