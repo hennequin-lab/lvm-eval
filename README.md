@@ -111,6 +111,16 @@ other paired summaries use the same function. It imposes no value-domain
 restriction beyond finite values and nonzero variance. Fewer than two entries,
 non-finite values or a constant input raise rather than returning NaN.
 
+`Lvm_eval.Kstep` is the k-step coefficient of determination, added after the
+0.1.0 release. It follows Hernandez et al. (2018), Eq. 25, and Schimel et al.
+(2022), Appendix H, Eqs. S41-S42, with the reference implementation
+`https://github.com/marineschimel/ilqr_vae` (commit `d2e5704`,
+`examples/lorenz_analysis.ml`). It takes aligned `[trial;time;dim]` prediction
+and target trajectories, computes one R² per trial over its starting times and
+observation dimensions, and reports the mean over trials. It also returns the
+per-trial scores and a pooled diagnostic. It is not an NLB metric; inference,
+alignment and the choice of target are caller data preparation.
+
 ## License
 
 ISC.
@@ -122,3 +132,10 @@ ISC.
   `https://arxiv.org/html/2109.04463v4`.
 - Reference implementation: `https://github.com/neurallatents/nlb_tools`, commit
   `42f8410b88e12db136910fa2f888b025ea0aa2ae`.
+- Hernandez et al., *Nonlinear Evolution via Spatially-Dependent Linear
+  Dynamics for Electrophysiology and Calcium Data*, Eq. 25:
+  `https://arxiv.org/abs/1811.02459`.
+- Schimel et al., *iLQR-VAE: control-based learning of input-driven dynamics
+  with applications to neural data*, Appendix H, Eqs. S41-S42; reference
+  implementation `https://github.com/marineschimel/ilqr_vae`, commit
+  `d2e5704285bdbbb26be266cec6ec6dce854a1f7e`.

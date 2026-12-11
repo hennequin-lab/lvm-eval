@@ -15,5 +15,6 @@
   dmfc
   decode
   procrustes
+  kstep
   autocorrelation
   spike_stats))

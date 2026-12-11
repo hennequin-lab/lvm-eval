@@ -4,5 +4,6 @@ module Dmfc = Dmfc
 module Decode = Decode
 module Pearson = Pearson
 module Procrustes = Procrustes
+module Kstep = Kstep
 module Autocorrelation = Autocorrelation
 module Spike_stats = Spike_stats

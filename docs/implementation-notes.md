@@ -1114,6 +1114,97 @@ signal at half its period and its period, multiple coordinates, the distance
 definition and its exclusion of lag 0, validation errors, and non-mutation. The
 tolerance is relative 1e-6 in float64. `dune build @ci` runs the suite.
 
+## 20. K-step coefficient of determination (post-0.1.0)
+
+### 20.1 Source and scope
+
+`Lvm_eval.Kstep` implements the normalized k-step mean squared error of
+Hernandez et al. (2018), Eq. 25, and Schimel et al. (2022), Appendix H,
+Eqs. S41-S42. The reference implementation is
+`https://github.com/marineschimel/ilqr_vae`, commit
+`d2e5704285bdbbb26be266cec6ec6dce854a1f7e`, `examples/lorenz_analysis.ml`:
+it computes one R² per trial over that trial's starting times and observation
+dimensions, then averages over trials. This is a paper metric with a reference
+implementation; it is not an NLB metric.
+
+The module is target-agnostic. It receives aligned prediction and target
+trajectories `[trial;time;dim]`; inference, latent alignment, the choice of
+rate-vs-latent target and any train/test split are caller data preparation.
+
+### 20.2 Definition
+
+`target` is `[trial;time;dim]`. `prediction` is `[trial;time-k;dim]`;
+`prediction[b,t,d]` is the prediction of `target[b,t+k,d]`. For each trial `b`,
+with `mu_b` the mean of `target[b,*,*]` over the full target time axis and
+`N = (time-k) * dim`,
+
+```text
+sse_b      = sum_(t=0)^(time-k-1) sum_d (prediction_(b,t,d) - target_(b,t+k,d))^2
+sst_b      = sum_(t=0)^(time-k-1) sum_d (target_(b,t+k,d) - mu_(b,d))^2
+mse_b      = sse_b / N
+variance_b = sst_b / N
+r2_b       = 1 - sse_b / sst_b
+```
+
+The headline `r2` is the arithmetic mean of `r2_b` over trials. This is the
+reference implementation's aggregation. `pooled_r2` is
+`1 - sum_b sse_b / sum_b sst_b`, a diagnostic that weights trials by their
+target variance. `per_trial` carries the per-trial `mse`, `variance` and `r2`;
+`n_terms` is `trial * (time-k) * dim`.
+
+`k = 0` is the ordinary pooled within-trial R² over all time steps. When a
+trial's target variance is zero, its `r2` is 1 if its `mse` is zero and 0
+otherwise, following `R2.score`'s force-finite rule. The reference
+implementation would divide by zero.
+
+### 20.3 API
+
+The public surface is
+
+```ocaml
+type trial = { mse : float; variance : float; r2 : float }
+
+type t =
+  { k : int
+  ; r2 : float
+  ; pooled_r2 : float
+  ; per_trial : trial array
+  ; n_terms : int
+  }
+
+val r2
+  :  prediction:Nx.host Nx.float64_t
+  -> target:Nx.host Nx.float64_t
+  -> k:int
+  -> unit
+  -> t
+```
+
+The function validates host placement, rank 3, finite values, matching trial
+and dimension counts, `0 <= k < time`, and exactly `time-k` prediction time
+steps. It never mutates an input.
+
+### 20.4 Deviations from the reference implementation
+
+- The reference code scores `t = 0 .. time-k-3` because its truncated-input
+  arrays are built for `t = 0 .. time-3`; this module scores every valid start,
+  `t = 0 .. time-k-1`.
+- The reference code has no constant-target rule and would return NaN; this
+  module returns 1 or 0 as described above.
+- The reference code returns only the trial mean. This module also exposes the
+  per-trial scores, and a pooled diagnostic, so the aggregation choice is
+  explicit and the caller can compute a SEM.
+- The reference code fixes `k = 0 .. 49`; the caller chooses `k` here.
+
+### 20.5 Verification
+
+`test/test_kstep.ml` uses analytic tensors, not fixtures. It checks the k=0
+standard R², exact k=1 recovery, the difference between the reference mean and
+the pooled diagnostic on two trials with unequal variance, the constant-target
+rule, a multi-dimensional k=2 case, validation errors, and non-mutation. The
+tolerance is relative 1e-12 on these exact values, tighter than the 1e-6 suite
+requirement. `dune build @ci` runs the suite.
+
 ## References
 
 - Paper: `https://arxiv.org/html/2109.04463v4` §3.2, §3.3, §A.5.1,
@@ -1122,3 +1213,10 @@ tolerance is relative 1e-6 in float64. `dune build @ci` runs the suite.
   `42f8410b88e12db136910fa2f888b025ea0aa2ae`; `nlb_tools/evaluation.py`,
   `nlb_tools/make_tensors.py`, `nlb_tools/nwb_interface.py`.
 - Dataset values: `docs/nlb-protocol.md`.
+- Hernandez et al., *Nonlinear Evolution via Spatially-Dependent Linear
+  Dynamics for Electrophysiology and Calcium Data*, Eq. 25:
+  `https://arxiv.org/abs/1811.02459`.
+- Schimel et al., *iLQR-VAE: control-based learning of input-driven dynamics
+  with applications to neural data*, Appendix H, Eqs. S41-S42; reference
+  implementation `https://github.com/marineschimel/ilqr_vae`, commit
+  `d2e5704285bdbbb26be266cec6ec6dce854a1f7e`.
